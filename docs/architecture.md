@@ -12,6 +12,7 @@ Pure Python standard library (zero required third-party packages; optional `ffpr
 - [`importers.py`](../importers.py) — anonymized adapters for `media-archive-compressor` (`import_mac_video_plan_state`, `import_mac_audio_csv`) and generic JSONL (`import_generic_jsonl`).
 - [`probe.py`](../probe.py) — optional `ffprobe` subprocess wrapper (`probe_media_specs`, never `shell=True`).
 - [`cli.py`](../cli.py) — `argparse` interface (`estimate`, `record`, `import-mac`, `import-audio`, `calibrate`, `accuracy`, `stats`, `reset`).
+- [`mcp_server.py`](../mcp_server.py) — optional `FastMCP("compression-calculator")` `stdio` server exposing 8 tools (`requirements-mcp.txt`).
 - [`tests/test_calculator.py`](../tests/test_calculator.py) — isolated `unittest` suite.
 
 ## Estimation & calibration math

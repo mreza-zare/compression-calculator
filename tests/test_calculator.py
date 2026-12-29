@@ -176,6 +176,30 @@ class TestCompressionCalculator(unittest.TestCase):
         save_model(calibrate_model(load_observations(self.tmp / "store")), dd)
         self.assertEqual(load_model(dd).total_observations, 2)
 
+    def test_mcp_server_tools_and_safety(self):
+        try:
+            import mcp_server
+        except ImportError:
+            return
+        dd = str(self.tmp / "mcp_store")
+        est = mcp_server.estimate_size(
+            profile="ROOM_MIXED", orig_mb=500.0, duration_s=1800.0,
+            src_v_kbps=1800.0, sample_kbps=320.0, sample_crf=28.0, sample_fps=10.0, data_dir=dd,
+        )
+        self.assertTrue(est["used_sample"])
+        rec = mcp_server.record_observation(
+            profile="ROOM_MIXED", orig_mb=500.0, actual_mb=150.0, duration_s=1800.0,
+            src_v_kbps=1800.0, sample_kbps=320.0, sample_crf=28.0, sample_fps=10.0, data_dir=dd,
+        )
+        self.assertEqual(rec["added"], 1)
+        self.assertEqual(mcp_server.get_stats(data_dir=dd)["total_observations"], 1)
+        acc = mcp_server.get_accuracy(data_dir=dd)
+        self.assertEqual(acc["calibrated"]["overall"]["count"], 1)
+        # reset_data requires confirm=True
+        self.assertFalse(mcp_server.reset_data(confirm=False, data_dir=dd)["reset"])
+        self.assertTrue(mcp_server.reset_data(confirm=True, data_dir=dd)["reset"])
+        self.assertEqual(mcp_server.get_stats(data_dir=dd)["total_observations"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

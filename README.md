@@ -48,6 +48,23 @@ python cli.py record --profile SCREEN_SHARE \
 
 Other commands: `calibrate`, `stats`, `reset` (pass `--data-dir <dir>` or set `CC_DATA_DIR` to target a custom folder).
 
+### MCP Server
+
+Optional dependency: `pip install -r requirements-mcp.txt` (`mcp>=1.0`). Run over `stdio`:
+
+```bash
+python mcp_server.py
+```
+
+Available MCP tools (8): `estimate_size`, `record_observation`, `import_mac_video_results`, `import_mac_audio_results`, `calibrate`, `get_accuracy`, `get_stats`, `reset_data` (requires `confirm=True`).
+
+### 4-Repo Media Suite Workflow
+
+1. **`meeting-silence-tool`** cuts long silent gaps first (reducing `duration_s` before probing).
+2. **`compression-calculator`** estimates post-cut output sizes (with `P10–P90` ranges) and self-calibrates after real encodes finish.
+3. **`media-archive-compressor`** runs Phase 1 planning and Phase 2/3 compression (automatically ignoring `meeting-silence-tool`'s ` - old` backups).
+4. **`thermal-guard`** monitors CPU/GPU/SSD/battery health and guards `ffmpeg.exe` (with `check_thermal_ok` pre-flight check).
+
 ---
 
 ## Open-Source Reuse Note
@@ -74,6 +91,7 @@ python -m unittest discover -s tests -v
 - خروجی شامل تخمین اصلی، بازه اطمینان (`low_mb` تا `high_mb`) و میزان صرفه‌جویی است.
 - هیچ نام فایل یا مسیر شخصی وارد دفترچه کالیبراسیون (`observations.jsonl`) یا گیت نمی‌شود (تبدیل به هش `SHA-1`).
 - با ترکیب مدل فیزیکی/نمونه `3×5s` و **Shrinkage** (`n / (n + 5)`) حتی با داده کم هم نتیجه منطقی و مقاوم در برابر داده‌های پرت می‌دهد.
+- دارای سرور MCP (`mcp_server.py` با **۸ ابزار**) و کاملاً سازگار با مجموعه ۴ ریپوی `meeting-silence-tool` → `compression-calculator` → `media-archive-compressor` + `thermal-guard`.
 
 ## Documentation
 
