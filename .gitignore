@@ -1,0 +1,19 @@
+# Local calibration data & private configs (NEVER commit)
+data/
+*.local.json
+observations*.jsonl
+model_params*.json
+*.csv
+*.json
+!config.example.json
+
+# Python / OS / IDE
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
