@@ -269,7 +269,7 @@ def calibrate_model(observations: List[Observation], shrinkage_k: float = 5.0) -
         }
 
     return ModelParams(
-        version=1,
+        version=prior_model.version,
         shrinkage_k=prior_model.shrinkage_k,
         crf_step=prior_model.crf_step,
         fps_exp=prior_model.fps_exp,

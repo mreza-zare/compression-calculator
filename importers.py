@@ -22,6 +22,22 @@ def _opt_float(val) -> Optional[float]:
         return None
 
 
+def _has_real_sample(v: dict) -> bool:
+    """Return True only when sample_3x5_kbps_crf28 came from an actual 3x5s probe encode."""
+    s_kbps = _opt_float(v.get("sample_3x5_kbps_crf28"))
+    if not s_kbps or s_kbps <= 0:
+        return False
+    if "sample_3x5_parts" not in v:
+        return True
+    parts = v.get("sample_3x5_parts")
+    if isinstance(parts, list):
+        return len(parts) > 0
+    if isinstance(parts, str):
+        stripped = parts.strip()
+        return bool(stripped) and stripped != "[]"
+    return bool(parts)
+
+
 def import_mac_video_plan_state(plan_json: Path, state_json: Path) -> List[Observation]:
     """Import DONE videos from media-archive-compressor video_plan.json + state.json.
 
@@ -44,9 +60,13 @@ def import_mac_video_plan_state(plan_json: Path, state_json: Path) -> List[Obser
         dur_min = _opt_float(v.get("duration_min"))
         if not actual_mb or not orig_mb or not dur_min or actual_mb <= 0 or orig_mb <= 0 or dur_min <= 0:
             continue
-        profile = str(overrides.get(k, v.get("preset", "")))
+        orig_preset = str(v.get("preset", ""))
+        profile = str(overrides.get(k, orig_preset))
         if profile not in ALL_PROFILES or profile == "SKIP":
             continue
+        is_overridden = profile != orig_preset
+        has_sample = _has_real_sample(v)
+        s_kbps = _opt_float(v.get("sample_3x5_kbps_crf28")) if has_sample else None
         ident = f"{v.get('idx')}:{orig_mb:.2f}:{dur_min:.2f}:{profile}"
         out.append(
             Observation(
@@ -62,11 +82,11 @@ def import_mac_video_plan_state(plan_json: Path, state_json: Path) -> List[Obser
                 src_a_ch=int(v.get("src_a_ch") or 0),
                 src_a_kbps=float(v.get("src_a_kbps") or 0.0),
                 audio_action=str(v.get("audio_action") or ""),
-                target_fps=_opt_float(v.get("target_fps")),
-                target_crf=_opt_float(v.get("target_crf")),
-                sample_kbps=_opt_float(v.get("sample_3x5_kbps_crf28")),
-                sample_crf=28.0 if _opt_float(v.get("sample_3x5_kbps_crf28")) else None,
-                sample_fps=min(10.0, float(v.get("src_fps") or 10.0)) if _opt_float(v.get("sample_3x5_kbps_crf28")) else None,
+                target_fps=None if is_overridden else _opt_float(v.get("target_fps")),
+                target_crf=None if is_overridden else _opt_float(v.get("target_crf")),
+                sample_kbps=s_kbps,
+                sample_crf=28.0 if s_kbps else None,
+                sample_fps=min(10.0, float(v.get("src_fps") or 10.0)) if s_kbps else None,
                 flat_ratio=_opt_float(v.get("flat_ratio")),
                 white_ratio=_opt_float(v.get("white_ratio")),
                 source="mac_video",

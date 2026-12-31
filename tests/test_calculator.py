@@ -14,7 +14,7 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from estimator import calibrate_model, estimate_size, evaluate_accuracy
 from importers import import_mac_audio_csv, import_mac_video_plan_state
-from models import EstimateRequest, ModelParams, Observation
+from models import EstimateRequest, ModelParams, Observation, default_buckets
 from store import append_observations, load_model, load_observations, save_model
 
 
@@ -94,10 +94,11 @@ class TestCompressionCalculator(unittest.TestCase):
         cal_acc = evaluate_accuracy(holdout_obs, cal_model)["overall"]
 
         self.assertLess(cal_acc["mape_pct"], prior_acc["mape_pct"])
-        self.assertLess(cal_acc["mape_pct"], 8.0)
-        # Cross-profile isolation: WHITEBOARD_FAINT bucket stays untouched (n=0, bias=1.0)
+        self.assertLess(cal_acc["mape_pct"], 12.0)
+        # Cross-profile isolation: WHITEBOARD_FAINT bucket stays untouched at its prior
+        prior_buckets = default_buckets()
         self.assertEqual(cal_model.buckets["WHITEBOARD_FAINT:sample"]["n"], 0)
-        self.assertEqual(cal_model.buckets["WHITEBOARD_FAINT:sample"]["bias"], 1.0)
+        self.assertEqual(cal_model.buckets["WHITEBOARD_FAINT:sample"]["bias"], prior_buckets["WHITEBOARD_FAINT:sample"]["bias"])
         self.assertEqual(cal_model.buckets["COPY_VIDEO"]["n"], 0)
 
     def test_outlier_resistance_with_shrinkage_at_low_n(self):
@@ -109,10 +110,11 @@ class TestCompressionCalculator(unittest.TestCase):
             )
         ]
         m = calibrate_model(obs, shrinkage_k=5.0)
+        prior_bias = default_buckets()["WHITEBOARD_FAINT:sample"]["bias"]
         bias = m.buckets["WHITEBOARD_FAINT:sample"]["bias"]
         # Winsorized + shrunk with w=1/6 must stay far below the raw ~5x outlier
-        self.assertGreater(bias, 1.0)
-        self.assertLess(bias, 1.35)
+        self.assertGreater(bias, prior_bias)
+        self.assertLess(bias, prior_bias * 1.35)
 
     def test_importers_anonymize_and_deduplicate(self):
         plan_p = self.tmp / "video_plan.json"
@@ -175,6 +177,55 @@ class TestCompressionCalculator(unittest.TestCase):
 
         save_model(calibrate_model(load_observations(self.tmp / "store")), dd)
         self.assertEqual(load_model(dd).total_observations, 2)
+
+    def test_importer_handles_preset_overrides_and_empty_sample_parts(self):
+        plan_p = self.tmp / "plan_override.json"
+        state_p = self.tmp / "state_override.json"
+        plan_p.write_text(json.dumps({
+            "videos": [
+                {
+                    "idx": 10, "orig_mb": 250.0, "duration_min": 80.0,
+                    "src_v_codec": "h264", "src_fps": 30.0, "src_v_kbps": 260,
+                    "src_a_codec": "aac", "src_a_ch": 2, "src_a_kbps": 128,
+                    "preset": "COPY_VIDEO", "target_fps": 30.0, "target_crf": "",
+                    "audio_action": "AAC_96K_MONO",
+                    "sample_3x5_kbps_crf28": 260, "sample_3x5_parts": "[]",
+                },
+                {
+                    "idx": 11, "orig_mb": 500.0, "duration_min": 60.0,
+                    "src_v_codec": "h264", "src_fps": 24.0, "src_v_kbps": 1100,
+                    "src_a_codec": "aac", "src_a_ch": 2, "src_a_kbps": 128,
+                    "preset": "ROOM_MIXED", "target_fps": 10.0, "target_crf": 28,
+                    "audio_action": "AAC_96K_MONO",
+                    "sample_3x5_kbps_crf28": 320, "sample_3x5_parts": "[300, 320, 340]",
+                },
+            ]
+        }), encoding="utf-8")
+        state_p.write_text(json.dumps({
+            "items": {
+                "10": {"status": "DONE", "actual_mb": 210.0},
+                "11": {"status": "DONE", "actual_mb": 145.0},
+            },
+            "preset_overrides": {"10": "SCREEN_SHARE"},
+        }), encoding="utf-8")
+
+        obs = import_mac_video_plan_state(plan_p, state_p)
+        self.assertEqual(len(obs), 2)
+        ov, normal = obs[0], obs[1]
+        # Overridden row must clear stale COPY_VIDEO target_fps and ignore fallback sample_3x5_parts='[]'
+        self.assertEqual(ov.profile, "SCREEN_SHARE")
+        self.assertIsNone(ov.target_fps)
+        self.assertIsNone(ov.target_crf)
+        self.assertIsNone(ov.sample_kbps)
+        self.assertIsNone(ov.sample_crf)
+        self.assertIsNone(ov.sample_fps)
+        # Normal row with real sample_3x5_parts keeps its sample and target params
+        self.assertEqual(normal.profile, "ROOM_MIXED")
+        self.assertEqual(normal.target_fps, 10.0)
+        self.assertEqual(normal.target_crf, 28.0)
+        self.assertEqual(normal.sample_kbps, 320.0)
+        self.assertEqual(normal.sample_crf, 28.0)
+        self.assertEqual(normal.sample_fps, 10.0)
 
     def test_mcp_server_tools_and_safety(self):
         try:

@@ -4,9 +4,9 @@ from dataclasses import asdict, dataclass, field
 from typing import Dict, Optional
 
 VIDEO_PROFILES = {
-    "WHITEBOARD_FAINT": {"fps": 15.0, "crf": 26.0, "base_ratio": 0.34, "prior_band": 0.35},
-    "TALKING_HEAD": {"fps": 15.0, "crf": 27.0, "base_ratio": 0.38, "prior_band": 0.35},
-    "ROOM_MIXED": {"fps": 10.0, "crf": 28.0, "base_ratio": 0.28, "prior_band": 0.38},
+    "WHITEBOARD_FAINT": {"fps": 15.0, "crf": 26.0, "base_ratio": 0.22, "prior_band": 0.35},
+    "TALKING_HEAD": {"fps": 15.0, "crf": 27.0, "base_ratio": 0.34, "prior_band": 0.35},
+    "ROOM_MIXED": {"fps": 10.0, "crf": 28.0, "base_ratio": 0.22, "prior_band": 0.38},
     "SCREEN_SHARE": {"fps": 10.0, "crf": 28.0, "base_ratio": 0.22, "prior_band": 0.40},
 }
 
@@ -127,22 +127,23 @@ class BucketParams:
 
 def default_buckets() -> Dict[str, dict]:
     buckets: Dict[str, dict] = {
-        "COPY_VIDEO": asdict(BucketParams(bias=1.01, low_mult=0.96, high_mult=1.06, n=0)),
+        "COPY_VIDEO": asdict(BucketParams(bias=1.018, low_mult=0.985, high_mult=1.035, n=0)),
         "MP3_64K_MONO": asdict(BucketParams(bias=1.01, low_mult=0.97, high_mult=1.05, n=0)),
     }
     for name, spec in VIDEO_PROFILES.items():
         b = spec["prior_band"]
         buckets[name] = asdict(BucketParams(bias=1.0, low_mult=round(1.0 - b, 4), high_mult=round(1.0 + b, 4), n=0))
-        buckets[f"{name}:sample"] = asdict(BucketParams(bias=1.0, low_mult=0.82, high_mult=1.22, n=0))
+        # Short 3x5s probe clips include extra I-frame/GOP overhead (~0.70x on full keyint=20s encodes)
+        buckets[f"{name}:sample"] = asdict(BucketParams(bias=0.70, low_mult=0.70, high_mult=1.28, n=0))
     return buckets
 
 
 @dataclass
 class ModelParams:
-    version: int = 1
+    version: int = 2
     shrinkage_k: float = 5.0
-    crf_step: float = 6.0
-    fps_exp: float = 0.50
+    crf_step: float = 6.5
+    fps_exp: float = 0.35
     total_observations: int = 0
     buckets: Dict[str, dict] = field(default_factory=default_buckets)
 
@@ -156,10 +157,10 @@ class ModelParams:
             if isinstance(v, dict):
                 merged[k] = {**merged.get(k, asdict(BucketParams())), **v}
         return cls(
-            version=int(data.get("version") or 1),
+            version=int(data.get("version") or 2),
             shrinkage_k=float(data.get("shrinkage_k") or 5.0),
-            crf_step=float(data.get("crf_step") or 6.0),
-            fps_exp=float(data.get("fps_exp") or 0.50),
+            crf_step=float(data.get("crf_step") or 6.5),
+            fps_exp=float(data.get("fps_exp") or 0.35),
             total_observations=int(data.get("total_observations") or 0),
             buckets=merged,
         )
